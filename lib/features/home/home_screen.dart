@@ -43,7 +43,7 @@ class HomeScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${greetingFor(now)},', style: theme.textTheme.titleMedium),
-                      Text(profile.firstName,
+                      Text(profile.firstName.isEmpty ? 'Bem-vindo(a)' : profile.firstName,
                           style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
                       Text(formatDateLong(now),
                           style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -181,7 +181,7 @@ class _IndicatorTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final latest = ref.watch(readingsByTypeProvider(type)).firstOrNull;
-    final heightCm = ref.watch(profileProvider).heightCm;
+    final heightCm = ref.watch(profileProvider).effectiveHeightCm;
     final status = latest == null ? null : classifyReading(latest, heightCm: heightCm);
     final color = status?.color ?? theme.colorScheme.outline;
 

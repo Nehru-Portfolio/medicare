@@ -5,6 +5,15 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:medicare/app.dart';
 import 'package:medicare/core/formatters.dart';
+import 'package:medicare/data/local_repository.dart';
+import 'package:medicare/data/repository.dart';
+import 'package:medicare/data/seed_data.dart';
+import 'package:medicare/domain/appointment.dart';
+import 'package:medicare/domain/entity.dart';
+import 'package:medicare/domain/exam.dart';
+import 'package:medicare/domain/health_reading.dart';
+import 'package:medicare/domain/medication.dart';
+import 'package:medicare/services/auth_service.dart';
 import 'package:medicare/state/providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,11 +32,28 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
+    Repository<T> local<T extends Entity>(
+      String key,
+      T Function(Map<String, dynamic>) fromJson,
+      List<T> Function(DateTime) seed,
+    ) =>
+        LocalRepository<T>(prefs: prefs, key: key, fromJson: fromJson, seed: () => seed(now));
+
+    // Sem Firebase nos testes: sessão falsa e repositórios locais com os dados de demo.
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
           clockProvider.overrideWithValue(() => now),
+          authStateProvider.overrideWith((ref) => Stream.value(const AppUser(uid: 'test', isAnonymous: true))),
+          profileStreamProvider.overrideWith((ref) => Stream.value(SeedData.profile)),
+          appointmentRepositoryProvider.overrideWithValue(
+              local('appointments', Appointment.fromJson, SeedData.appointments)),
+          medicationRepositoryProvider.overrideWithValue(
+              local('medications', Medication.fromJson, SeedData.medications)),
+          doseLogRepositoryProvider.overrideWithValue(local('dose_logs', DoseLog.fromJson, SeedData.doseLogs)),
+          examRepositoryProvider.overrideWithValue(local('exams', Exam.fromJson, SeedData.exams)),
+          readingRepositoryProvider.overrideWithValue(
+              local('readings', HealthReading.fromJson, SeedData.readings)),
         ],
         child: const MediCareApp(),
       ),

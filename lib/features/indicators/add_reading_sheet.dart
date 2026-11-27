@@ -90,7 +90,7 @@ class _AddReadingSheetState extends ConsumerState<AddReadingSheet> {
     );
     await ref.read(readingsProvider.notifier).upsert(reading);
     if (!mounted) return;
-    final status = classifyReading(reading, heightCm: ref.read(profileProvider).heightCm);
+    final status = classifyReading(reading, heightCm: ref.read(profileProvider).effectiveHeightCm);
     Navigator.pop(context);
     showMessage(context, 'Medição registada · ${status.label}');
   }

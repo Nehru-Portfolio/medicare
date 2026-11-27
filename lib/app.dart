@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/theme.dart';
-import 'features/shell/app_shell.dart';
+import 'features/auth/auth_gate.dart';
 
 class MediCareApp extends StatelessWidget {
   const MediCareApp({super.key});
@@ -24,7 +24,7 @@ class MediCareApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) => _PhoneFrame(child: child!),
-      home: const AppShell(),
+      home: const AuthGate(),
     );
   }
 }

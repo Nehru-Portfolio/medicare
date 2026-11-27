@@ -81,7 +81,7 @@ class _IndicatorsScreenState extends ConsumerState<IndicatorsScreen> {
           AppCard(
             child: latest == null
                 ? const EmptyState(icon: Icons.insights_rounded, title: 'Ainda sem medições')
-                : _LatestValue(reading: latest, heightCm: profile.heightCm, now: now),
+                : _LatestValue(reading: latest, heightCm: profile.effectiveHeightCm, now: now),
           ),
 
           const SectionHeader('Evolução'),
@@ -104,7 +104,7 @@ class _IndicatorsScreenState extends ConsumerState<IndicatorsScreen> {
                   readings: inPeriod,
                   start: start,
                   end: now,
-                  heightCm: profile.heightCm,
+                  heightCm: profile.effectiveHeightCm,
                 ),
               ],
             ),
@@ -118,7 +118,7 @@ class _IndicatorsScreenState extends ConsumerState<IndicatorsScreen> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
                 children: [
-                  for (final r in inPeriod.take(30)) _ReadingRow(reading: r, heightCm: profile.heightCm, now: now),
+                  for (final r in inPeriod.take(30)) _ReadingRow(reading: r, heightCm: profile.effectiveHeightCm, now: now),
                 ],
               ),
             ),

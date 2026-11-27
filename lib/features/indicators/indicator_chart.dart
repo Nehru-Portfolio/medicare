@@ -116,11 +116,15 @@ class IndicatorChart extends StatelessWidget {
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: 40,
-                    getTitlesWidget: (value, meta) => SideTitleWidget(
-                      meta: meta,
-                      child: Text(formatNumber(value, decimals: 0),
-                          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-                    ),
+                    getTitlesWidget: (value, meta) {
+                      // Os extremos (fora do intervalo regular) sobrepunham-se aos vizinhos.
+                      if (value == meta.min || value == meta.max) return const SizedBox.shrink();
+                      return SideTitleWidget(
+                        meta: meta,
+                        child: Text(formatNumber(value, decimals: 0),
+                            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                      );
+                    },
                   ),
                 ),
                 bottomTitles: AxisTitles(

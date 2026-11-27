@@ -1,67 +1,84 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../data/local_repository.dart';
+import '../data/firestore_repository.dart';
 import '../data/repository.dart';
-import '../data/seed_data.dart';
+import '../data/user_data_service.dart';
 import '../domain/appointment.dart';
 import '../domain/entity.dart';
 import '../domain/exam.dart';
 import '../domain/health_reading.dart';
 import '../domain/medication.dart';
 import '../domain/user_profile.dart';
+import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 
 // =============================================================================
 // Infraestrutura (substituída em main.dart e nos testes)
 // =============================================================================
 
-final sharedPreferencesProvider = Provider<SharedPreferences>(
-  (ref) => throw UnimplementedError('sharedPreferencesProvider tem de ser definido em main.dart'),
-);
+final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
+final firestoreProvider = Provider<FirebaseFirestore>((ref) => FirebaseFirestore.instance);
+
+final authServiceProvider = Provider<AuthService>((ref) => AuthService(ref.watch(firebaseAuthProvider)));
+final userDataServiceProvider = Provider<UserDataService>((ref) => UserDataService(ref.watch(firestoreProvider)));
 
 final notificationServiceProvider = Provider<NotificationService>((ref) => NotificationService());
 
 /// Relógio injetável (facilita testes).
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
-final profileProvider = Provider<UserProfile>((ref) => SeedData.profile);
-
 // =============================================================================
-// Repositórios — trocar aqui por implementações Firestore
+// Sessão e perfil
 // =============================================================================
 
-Repository<T> _local<T extends Entity>(
-  Ref ref,
-  String key,
-  T Function(Map<String, dynamic>) fromJson,
-  List<T> Function(DateTime now) seed,
-) {
-  final now = ref.read(clockProvider)();
-  return LocalRepository<T>(
-    prefs: ref.watch(sharedPreferencesProvider),
-    key: key,
-    fromJson: fromJson,
-    seed: () => seed(now),
-  );
-}
+/// Estado da sessão (null = sem sessão iniciada).
+final authStateProvider = StreamProvider<AppUser?>((ref) => ref.watch(authServiceProvider).authStateChanges());
+
+final currentUserProvider = Provider<AppUser?>((ref) => ref.watch(authStateProvider).value);
+
+String _requireUid(Ref ref) =>
+    ref.watch(currentUserProvider.select((u) => u?.uid)) ?? (throw StateError('Sem sessão iniciada'));
+
+/// Perfil em tempo real (`users/{uid}`); null enquanto não existir.
+final profileStreamProvider = StreamProvider<UserProfile?>((ref) {
+  final uid = ref.watch(currentUserProvider.select((u) => u?.uid));
+  if (uid == null) return Stream.value(null);
+  return ref.watch(userDataServiceProvider).watchProfile(uid);
+});
+
+final profileProvider = Provider<UserProfile>((ref) => ref.watch(profileStreamProvider).value ?? UserProfile.empty);
+
+// =============================================================================
+// Repositórios: Firestore, um conjunto por utilizador (users/{uid}/...)
+// Nos testes são substituídos por LocalRepository.
+// =============================================================================
+
+Repository<T> _firestore<T extends Entity>(Ref ref, String collection, T Function(Map<String, dynamic>) fromJson) =>
+    FirestoreRepository<T>(
+      firestore: ref.watch(firestoreProvider),
+      uid: _requireUid(ref),
+      collection: collection,
+      fromJson: fromJson,
+    );
 
 final appointmentRepositoryProvider = Provider<Repository<Appointment>>(
-  (ref) => _local(ref, 'appointments', Appointment.fromJson, SeedData.appointments),
+  (ref) => _firestore(ref, Collections.appointments, Appointment.fromJson),
 );
 final medicationRepositoryProvider = Provider<Repository<Medication>>(
-  (ref) => _local(ref, 'medications', Medication.fromJson, SeedData.medications),
+  (ref) => _firestore(ref, Collections.medications, Medication.fromJson),
 );
 final doseLogRepositoryProvider = Provider<Repository<DoseLog>>(
-  (ref) => _local(ref, 'dose_logs', DoseLog.fromJson, SeedData.doseLogs),
+  (ref) => _firestore(ref, Collections.doseLogs, DoseLog.fromJson),
 );
 final examRepositoryProvider = Provider<Repository<Exam>>(
-  (ref) => _local(ref, 'exams', Exam.fromJson, SeedData.exams),
+  (ref) => _firestore(ref, Collections.exams, Exam.fromJson),
 );
 final readingRepositoryProvider = Provider<Repository<HealthReading>>(
-  (ref) => _local(ref, 'readings', HealthReading.fromJson, SeedData.readings),
+  (ref) => _firestore(ref, Collections.readings, HealthReading.fromJson),
 );
 
 // =============================================================================
@@ -227,22 +244,47 @@ final readingsByTypeProvider = Provider.family<List<HealthReading>, ReadingType>
 
 /// Separador ativo da navegação inferior.
 class ShellTab extends Notifier<int> {
+  /// Na web, `?tab=0..4` abre diretamente um separador (útil para links do portfólio).
   @override
-  int build() => 0;
+  int build() {
+    // Volta ao Início quando muda o utilizador.
+    ref.watch(currentUserProvider.select((u) => u?.uid));
+    return (int.tryParse(Uri.base.queryParameters['tab'] ?? '') ?? 0).clamp(0, 4);
+  }
 
   void select(int index) => state = index;
 }
 
 final shellTabProvider = NotifierProvider<ShellTab, int>(ShellTab.new);
 
-/// Apaga os dados locais e recarrega os dados de demonstração.
+/// Repõe os dados de demonstração (só contas demo).
 Future<void> resetDemoData(WidgetRef ref) async {
+  final user = ref.read(currentUserProvider);
+  if (user == null) return;
   await ref.read(notificationServiceProvider).cancelAll();
-  await LocalRepository.clearAll(ref.read(sharedPreferencesProvider));
+  await ref.read(userDataServiceProvider).resetDemo(user.uid, ref.read(clockProvider)());
+  _invalidateCollections(ref);
+}
+
+/// Termina a sessão (a conta demo e os seus dados são apagados).
+Future<void> signOut(ProviderContainer container) async {
+  final user = container.read(currentUserProvider);
+  await container.read(notificationServiceProvider).cancelAll();
+  if (user != null && user.isAnonymous) {
+    try {
+      await container.read(userDataServiceProvider).deleteAllData(user.uid);
+    } catch (_) {
+      // Sem internet: a sessão termina na mesma.
+    }
+  }
+  await container.read(authServiceProvider).signOut();
+}
+
+void _invalidateCollections(WidgetRef ref) {
   ref
-    ..invalidate(appointmentRepositoryProvider)
-    ..invalidate(medicationRepositoryProvider)
-    ..invalidate(doseLogRepositoryProvider)
-    ..invalidate(examRepositoryProvider)
-    ..invalidate(readingRepositoryProvider);
+    ..invalidate(appointmentsProvider)
+    ..invalidate(medicationsProvider)
+    ..invalidate(doseLogsProvider)
+    ..invalidate(examsProvider)
+    ..invalidate(readingsProvider);
 }

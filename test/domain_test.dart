@@ -6,6 +6,7 @@ import 'package:medicare/domain/entity.dart';
 import 'package:medicare/domain/exam.dart';
 import 'package:medicare/domain/health_reading.dart';
 import 'package:medicare/domain/medication.dart';
+import 'package:medicare/domain/user_profile.dart';
 
 void main() {
   final now = DateTime(2026, 11, 27, 14, 0); // sexta-feira, 14:00
@@ -180,6 +181,19 @@ void main() {
     test('adesão realista (entre 80% e 100%)', () {
       final value = adherence(SeedData.medications(now), SeedData.doseLogs(now), now)!;
       expect(value, inInclusiveRange(0.8, 1.0));
+    });
+  });
+
+  group('perfil', () {
+    test('JSON ida e volta e valores por defeito', () {
+      final p = SeedData.profile;
+      expect(UserProfile.fromJson(p.toJson()).toJson(), p.toJson());
+      final empty = UserProfile.fromJson(const {'name': 'Rui'});
+      expect(empty.heightCm, 0);
+      expect(empty.effectiveHeightCm, UserProfile.defaultHeightCm);
+      expect(empty.ageAt(now), isNull);
+      expect(p.ageAt(now), 36);
+      expect(p.firstName, 'Ana');
     });
   });
 

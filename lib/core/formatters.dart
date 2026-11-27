@@ -19,7 +19,11 @@ String formatDateShort(DateTime value) => DateFormat('d MMM y', appLocale).forma
 /// "27/11"
 String formatDayMonth(DateTime value) => DateFormat('d/M', appLocale).format(value);
 
-String formatWeekdayShort(DateTime value) => capitalize(DateFormat.E(appLocale).format(value).replaceAll('.', ''));
+/// "Seg", "Ter", "Dom" (sempre 3 letras, para caber nos seletores de dia).
+String formatWeekdayShort(DateTime value) {
+  final name = DateFormat.EEEE(appLocale).format(value);
+  return capitalize(name.substring(0, name.length < 3 ? name.length : 3));
+}
 
 String formatMonthShort(DateTime value) => DateFormat.MMM(appLocale).format(value).replaceAll('.', '').toUpperCase();
 

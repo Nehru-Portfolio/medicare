@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// ===========================================================================
+// Regras de segurança do Firestore — MediCare
+// ---------------------------------------------------------------------------
+// Cada utilizador (incluindo contas de demonstração anónimas) só pode ler e
+// escrever os SEUS dados, em users/{uid} e users/{uid}/<coleção>/<doc>.
+// Tudo o resto está bloqueado.
+//
+// Publicar: firebase deploy --only firestore:rules
+// ===========================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Perfil
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.isDemo == (request.auth.token.firebase.sign_in_provider == 'anonymous');
+
+      // Consultas, medicação, tomas, exames e medições
+      match /{collection}/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && collection in ['appointments', 'medications', 'dose_logs', 'exams', 'readings']
+          && request.resource.data.size() <= 20;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

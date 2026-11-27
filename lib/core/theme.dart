@@ -35,6 +35,8 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
+        // A cor de seleção basta; o visto chocava com os ícones dos chips.
+        showCheckmark: false,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       inputDecorationTheme: InputDecorationTheme(
